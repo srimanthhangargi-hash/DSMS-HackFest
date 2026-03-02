@@ -1,0 +1,42 @@
+id: 001-bootstrap
+description: Bootstrap multi-db resources
+changeSets:
+  - id: cs-sql-customer-table
+    author: engati
+    databases: [MARIADB, MYSQL, POSTGRESQL]
+    operations:
+      - type: CREATE_TABLE
+        target: customer
+        attributes:
+          columns:
+            - "id BIGINT PRIMARY KEY"
+            - "name VARCHAR(255) NOT NULL"
+            - "email VARCHAR(255) UNIQUE"
+      - type: ADD_COLUMN
+        target: customer
+        attributes:
+          column: "created_at TIMESTAMP"
+
+  - id: cs-mongo-customer-collection
+    author: engati
+    databases: [MONGODB]
+    operations:
+      - type: CREATE_COLLECTION
+        target: customer
+      - type: CREATE_INDEX
+        target: customer
+        attributes:
+          index: "{ email: 1 }"
+
+  - id: cs-hbase-customer-table
+    author: engati
+    databases: [HBASE]
+    operations:
+      - type: CREATE_NAMESPACE
+        target: customer_domain
+      - type: CREATE_HBASE_TABLE
+        target: customer_domain:customer
+        attributes:
+          columnFamilies:
+            - profile
+            - activity
