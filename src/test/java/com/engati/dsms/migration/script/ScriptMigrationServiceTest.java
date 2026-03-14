@@ -1,15 +1,15 @@
 package com.engati.dsms.migration.script;
 
-import com.engati.dsms.migration.model.DatabaseKind;
-import com.engati.dsms.migration.script.config.ScriptMigrationProperties;
-import com.engati.dsms.migration.script.engine.ScriptMigrationService;
-import com.engati.dsms.migration.script.executor.ScriptExecutor;
-import com.engati.dsms.migration.script.model.ScriptExecutionDirection;
-import com.engati.dsms.migration.script.model.ScriptExecutionStatus;
-import com.engati.dsms.migration.script.model.ScriptFile;
-import com.engati.dsms.migration.script.model.ScriptMigrationReport;
-import com.engati.dsms.migration.script.model.ScriptRollbackReport;
-import com.engati.dsms.migration.script.store.ScriptChangeLogStore;
+import com.engati.dsms.migration.model.ServiceType;
+import com.engati.dsms.migration.script.config.SchemaUpdateProperties;
+import com.engati.dsms.migration.script.engine.SchemaUpdateService;
+import com.engati.dsms.migration.script.executor.SchemaUpdateExecutor;
+import com.engati.dsms.migration.script.model.SchemaUpdateDirection;
+import com.engati.dsms.migration.script.model.SchemaUpdateStatus;
+import com.engati.dsms.migration.script.model.SchemaUpdateUnit;
+import com.engati.dsms.migration.script.model.SchemaUpdateReport;
+import com.engati.dsms.migration.script.model.SchemaUpdateRollbackReport;
+import com.engati.dsms.migration.script.store.SchemaUpdateChangeLogStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,11 +18,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class ScriptMigrationServiceTest {
+class SchemaUpdateServiceTest {
 
     @TempDir
     Path tempDir;
@@ -38,28 +39,33 @@ class ScriptMigrationServiceTest {
                 "create table t(id int);"
         ));
 
-        ScriptMigrationProperties properties = new ScriptMigrationProperties();
+        SchemaUpdateProperties properties = new SchemaUpdateProperties();
         properties.setScriptsRoot(scriptsRoot.toString());
 
         InMemoryChangeLogStore changeLogStore = new InMemoryChangeLogStore();
         AtomicInteger executions = new AtomicInteger(0);
 
-        ScriptExecutor executor = new ScriptExecutor() {
+        SchemaUpdateExecutor executor = new SchemaUpdateExecutor() {
             @Override
-            public boolean supports(DatabaseKind kind, ScriptFile scriptFile) {
-                return kind == DatabaseKind.MARIADB && "sql".equals(scriptFile.extension());
+            public Set<ServiceType> supportedServiceTypes() {
+                return Set.of(ServiceType.MARIADB);
             }
 
             @Override
-            public void execute(ScriptFile scriptFile) {
+            public boolean supports(ServiceType kind, SchemaUpdateUnit scriptFile) {
+                return kind == ServiceType.MARIADB && "sql".equals(scriptFile.extension());
+            }
+
+            @Override
+            public void execute(SchemaUpdateUnit scriptFile) {
                 executions.incrementAndGet();
             }
         };
 
-        ScriptMigrationService service = new ScriptMigrationService(properties, changeLogStore, List.of(executor));
+        SchemaUpdateService service = new SchemaUpdateService(properties, changeLogStore, List.of(executor));
 
-        ScriptMigrationReport first = service.runPendingMigrations("local", DatabaseKind.MARIADB);
-        ScriptMigrationReport second = service.runPendingMigrations("local", DatabaseKind.MARIADB);
+        SchemaUpdateReport first = service.runPendingMigrations("local", ServiceType.MARIADB);
+        SchemaUpdateReport second = service.runPendingMigrations("local", ServiceType.MARIADB);
 
         assertThat(first.appliedCount()).isEqualTo(1);
         assertThat(first.skippedCount()).isEqualTo(0);
@@ -95,28 +101,33 @@ class ScriptMigrationServiceTest {
                 "alter table a drop column x;"
         ));
 
-        ScriptMigrationProperties properties = new ScriptMigrationProperties();
+        SchemaUpdateProperties properties = new SchemaUpdateProperties();
         properties.setScriptsRoot(scriptsRoot.toString());
 
         InMemoryChangeLogStore changeLogStore = new InMemoryChangeLogStore();
         List<String> executedScripts = new ArrayList<>();
 
-        ScriptExecutor executor = new ScriptExecutor() {
+        SchemaUpdateExecutor executor = new SchemaUpdateExecutor() {
             @Override
-            public boolean supports(DatabaseKind kind, ScriptFile scriptFile) {
-                return kind == DatabaseKind.MARIADB && "sql".equals(scriptFile.extension());
+            public Set<ServiceType> supportedServiceTypes() {
+                return Set.of(ServiceType.MARIADB);
             }
 
             @Override
-            public void execute(ScriptFile scriptFile) {
+            public boolean supports(ServiceType kind, SchemaUpdateUnit scriptFile) {
+                return kind == ServiceType.MARIADB && "sql".equals(scriptFile.extension());
+            }
+
+            @Override
+            public void execute(SchemaUpdateUnit scriptFile) {
                 executedScripts.add(scriptFile.scriptId());
             }
         };
 
-        ScriptMigrationService service = new ScriptMigrationService(properties, changeLogStore, List.of(executor));
+        SchemaUpdateService service = new SchemaUpdateService(properties, changeLogStore, List.of(executor));
 
-        service.runPendingMigrations("local", DatabaseKind.MARIADB);
-        ScriptRollbackReport rollback = service.rollback("local", DatabaseKind.MARIADB, 1);
+        service.runPendingMigrations("local", ServiceType.MARIADB);
+        SchemaUpdateRollbackReport rollback = service.rollback("local", ServiceType.MARIADB, 1);
 
         assertThat(rollback.rolledBackCount()).isEqualTo(1);
         assertThat(rollback.rolledBackMigrations()).containsExactly("mariadb/V002__extra");
@@ -124,23 +135,76 @@ class ScriptMigrationServiceTest {
         assertThat(executedScripts).contains("mariadb/V002__extra.down.sql");
     }
 
-    private static class InMemoryChangeLogStore implements ScriptChangeLogStore {
+    @Test
+    void runsServiceScopedScriptsInNumericSequence() throws IOException {
+        Path scriptsRoot = tempDir.resolve("migrations");
+        Path billingMaria = scriptsRoot.resolve("billing").resolve("mariadb");
+        Files.createDirectories(billingMaria);
+
+        Files.writeString(billingMaria.resolve("V2__second.up.sql"), String.join("\n",
+                "-- @user: srimanth",
+                "-- @intent: second migration",
+                "alter table t add column b int;"
+        ));
+        Files.writeString(billingMaria.resolve("V10__tenth.up.sql"), String.join("\n",
+                "-- @user: srimanth",
+                "-- @intent: tenth migration",
+                "alter table t add column c int;"
+        ));
+        Files.writeString(billingMaria.resolve("V1__first.up.sql"), String.join("\n",
+                "-- @user: srimanth",
+                "-- @intent: first migration",
+                "create table t(id int);"
+        ));
+
+        SchemaUpdateProperties properties = new SchemaUpdateProperties();
+        properties.setScriptsRoot(scriptsRoot.toString());
+
+        List<String> executedScripts = new ArrayList<>();
+        SchemaUpdateExecutor executor = new SchemaUpdateExecutor() {
+            @Override
+            public Set<ServiceType> supportedServiceTypes() {
+                return Set.of(ServiceType.MARIADB);
+            }
+
+            @Override
+            public boolean supports(ServiceType kind, SchemaUpdateUnit scriptFile) {
+                return kind == ServiceType.MARIADB && "sql".equals(scriptFile.extension());
+            }
+
+            @Override
+            public void execute(SchemaUpdateUnit scriptFile) {
+                executedScripts.add(scriptFile.scriptId());
+            }
+        };
+
+        SchemaUpdateService service = new SchemaUpdateService(properties, new InMemoryChangeLogStore(), List.of(executor));
+        service.runPendingMigrations("local", ServiceType.MARIADB, "billing");
+
+        assertThat(executedScripts).containsExactly(
+                "billing/mariadb/V1__first.up.sql",
+                "billing/mariadb/V2__second.up.sql",
+                "billing/mariadb/V10__tenth.up.sql"
+        );
+    }
+
+    private static class InMemoryChangeLogStore implements SchemaUpdateChangeLogStore {
         private final List<ScriptExecutionRecord> records = new ArrayList<>();
 
         @Override
-        public boolean isUpApplied(String targetId, DatabaseKind kind, String migrationId, String checksum) {
+        public boolean isUpApplied(String targetId, ServiceType kind, String migrationId, String checksum) {
             boolean applied = false;
             for (ScriptExecutionRecord record : listRecords(targetId, kind)) {
-                if (!record.migrationId().equals(migrationId) || record.status() != ScriptExecutionStatus.SUCCESS) {
+                if (!record.migrationId().equals(migrationId) || record.status() != SchemaUpdateStatus.SUCCESS) {
                     continue;
                 }
-                if (record.direction() == ScriptExecutionDirection.UP) {
+                if (record.direction() == SchemaUpdateDirection.UP) {
                     if (!record.checksum().equals(checksum)) {
                         throw new IllegalStateException("Checksum mismatch for " + migrationId);
                     }
                     applied = true;
                 }
-                if (record.direction() == ScriptExecutionDirection.DOWN) {
+                if (record.direction() == SchemaUpdateDirection.DOWN) {
                     applied = false;
                 }
             }
@@ -148,9 +212,9 @@ class ScriptMigrationServiceTest {
         }
 
         @Override
-        public void recordExecution(String targetId, DatabaseKind kind, String migrationId, String scriptId, String checksum,
+        public void recordExecution(String targetId, ServiceType kind, String migrationId, String scriptId, String checksum,
                                     String scriptUser, String scriptIntent,
-                                    ScriptExecutionDirection direction, ScriptExecutionStatus status) {
+                                    SchemaUpdateDirection direction, SchemaUpdateStatus status) {
             records.add(new ScriptExecutionRecord(
                     targetId,
                     kind,
@@ -166,10 +230,10 @@ class ScriptMigrationServiceTest {
         }
 
         @Override
-        public List<ScriptExecutionRecord> listRecords(String targetId, DatabaseKind kind) {
+        public List<ScriptExecutionRecord> listRecords(String targetId, ServiceType kind) {
             List<ScriptExecutionRecord> out = new ArrayList<>();
             for (ScriptExecutionRecord record : records) {
-                if (record.targetId().equals(targetId) && record.databaseKind() == kind) {
+                if (record.targetId().equals(targetId) && record.serviceType() == kind) {
                     out.add(record);
                 }
             }
