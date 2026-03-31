@@ -1,2 +1,0 @@
-ALTER TABLE customer
-ADD COLUMN created_at TIMESTAMP NULL;

@@ -1,10 +1,10 @@
 package com.engati.dsms.migration.script;
 
-import com.engati.dsms.migration.model.DatabaseKind;
-import com.engati.dsms.migration.script.config.ScriptMigrationProperties;
-import com.engati.dsms.migration.script.engine.ScriptMigrationService;
-import com.engati.dsms.migration.script.engine.ScriptMigrationStartupRunner;
-import com.engati.dsms.migration.script.model.ScriptMigrationReport;
+import com.engati.dsms.migration.model.ServiceType;
+import com.engati.dsms.migration.script.config.SchemaUpdateProperties;
+import com.engati.dsms.migration.script.engine.SchemaUpdateService;
+import com.engati.dsms.migration.script.engine.SchemaUpdateStartupRunner;
+import com.engati.dsms.migration.script.model.SchemaUpdateReport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.DefaultApplicationArguments;
 
@@ -17,36 +17,36 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-class ScriptMigrationStartupRunnerTest {
+class SchemaUpdateStartupRunnerTest {
 
     @Test
     void runsForAllEnabledTargets() throws Exception {
-        ScriptMigrationProperties properties = new ScriptMigrationProperties();
+        SchemaUpdateProperties properties = new SchemaUpdateProperties();
         properties.setEnabled(true);
         properties.setAutoRun(true);
 
-        ScriptMigrationProperties.TargetConfig maria = new ScriptMigrationProperties.TargetConfig();
+        SchemaUpdateProperties.TargetConfig maria = new SchemaUpdateProperties.TargetConfig();
         maria.setEnabled(true);
         maria.setTargetId("team-a-maria");
-        maria.setDatabaseKind(DatabaseKind.MARIADB);
+        maria.setDatabaseKind(ServiceType.MARIADB);
 
-        ScriptMigrationProperties.TargetConfig mongo = new ScriptMigrationProperties.TargetConfig();
+        SchemaUpdateProperties.TargetConfig mongo = new SchemaUpdateProperties.TargetConfig();
         mongo.setEnabled(true);
         mongo.setTargetId("team-b-mongo");
-        mongo.setDatabaseKind(DatabaseKind.MONGODB);
+        mongo.setDatabaseKind(ServiceType.MONGODB);
 
         properties.setTargets(List.of(maria, mongo));
 
-        ScriptMigrationService service = mock(ScriptMigrationService.class);
-        when(service.runPendingMigrations(eq("team-a-maria"), eq(DatabaseKind.MARIADB)))
-                .thenReturn(new ScriptMigrationReport(Instant.now(), "team-a-maria", DatabaseKind.MARIADB, 1, 0, List.of(), List.of()));
-        when(service.runPendingMigrations(eq("team-b-mongo"), eq(DatabaseKind.MONGODB)))
-                .thenReturn(new ScriptMigrationReport(Instant.now(), "team-b-mongo", DatabaseKind.MONGODB, 1, 0, List.of(), List.of()));
+        SchemaUpdateService service = mock(SchemaUpdateService.class);
+        when(service.runPendingMigrations(eq("team-a-maria"), eq(ServiceType.MARIADB), eq("default")))
+                .thenReturn(new SchemaUpdateReport(Instant.now(), "team-a-maria", ServiceType.MARIADB, 1, 0, List.of(), List.of()));
+        when(service.runPendingMigrations(eq("team-b-mongo"), eq(ServiceType.MONGODB), eq("default")))
+                .thenReturn(new SchemaUpdateReport(Instant.now(), "team-b-mongo", ServiceType.MONGODB, 1, 0, List.of(), List.of()));
 
-        ScriptMigrationStartupRunner runner = new ScriptMigrationStartupRunner(properties, service);
+        SchemaUpdateStartupRunner runner = new SchemaUpdateStartupRunner(properties, service);
         runner.run(new DefaultApplicationArguments(new String[0]));
 
-        verify(service, times(1)).runPendingMigrations("team-a-maria", DatabaseKind.MARIADB);
-        verify(service, times(1)).runPendingMigrations("team-b-mongo", DatabaseKind.MONGODB);
+        verify(service, times(1)).runPendingMigrations("team-a-maria", ServiceType.MARIADB, "default");
+        verify(service, times(1)).runPendingMigrations("team-b-mongo", ServiceType.MONGODB, "default");
     }
 }

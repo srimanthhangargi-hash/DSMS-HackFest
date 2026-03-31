@@ -1,4 +1,0 @@
-# Rollback example
-disable 'customer_domain:customer'
-drop 'customer_domain:customer'
-drop_namespace 'customer_domain'

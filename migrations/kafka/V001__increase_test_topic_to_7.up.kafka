@@ -1,0 +1,3 @@
+# @user: local-test
+# @intent: increase test-topic partitions from 3 to 7
+ALTER_PARTITIONS topic=test-topic partitions=7;

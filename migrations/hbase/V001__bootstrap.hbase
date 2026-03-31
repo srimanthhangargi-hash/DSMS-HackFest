@@ -1,3 +1,0 @@
-# Example HBase shell commands
-create_namespace 'customer_domain'
-create 'customer_domain:customer', 'profile', 'activity'
