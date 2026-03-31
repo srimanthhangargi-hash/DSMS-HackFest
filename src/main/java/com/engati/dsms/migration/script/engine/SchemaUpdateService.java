@@ -26,6 +26,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -82,7 +83,7 @@ public class SchemaUpdateService {
 
             for (SchemaUpdateUnit script : scripts) {
                 String existingChecksum = appliedChecksums.get(script.migrationId());
-                if (existingChecksum != null) {
+                if (Objects.nonNull(existingChecksum)) {
                     if (!existingChecksum.equals(script.checksum())) {
                         throw new IllegalStateException("Script checksum changed after apply: " + script.migrationId()
                                 + ". Create a new migration file instead of editing old one.");
